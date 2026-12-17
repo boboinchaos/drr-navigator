@@ -83,6 +83,25 @@ function doPost(e) {
   try {
     if (req.action === 'check') return out_({ ok: true });
 
+    // Usage log (2026-12-17): which views, searches and buttons get used. No client details.
+    // Kept in its own "usage" tab, which the public list action cannot read.
+    if (req.action === 'log') {
+      if (overCap_('log', 5000)) return out_({ ok: false, code: 'too_many' });
+      var evs = (req.events || []).slice(0, 50);
+      if (!evs.length) return out_({ ok: true });
+      var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+      var ss = SpreadsheetApp.openById(id);
+      var us = ss.getSheetByName('usage');
+      if (!us) { us = ss.insertSheet('usage'); us.appendRow(['time', 'device', 'session', 'event', 'view', 'detail']); us.setFrozenRows(1); }
+      var rows = evs.map(function (v) {
+        return [String(v.t || new Date().toISOString()).slice(0, 30), String(v.dev || '').slice(0, 20), String(v.sess || '').slice(0, 12),
+                String(v.ev || '').slice(0, 20), String(v.view || '').slice(0, 20), JSON.stringify(v.d || {}).slice(0, 500)];
+      });
+      var lk = LockService.getScriptLock(); lk.waitLock(20000);
+      try { us.getRange(us.getLastRow() + 1, 1, rows.length, 6).setValues(rows); } finally { lk.releaseLock(); }
+      return out_({ ok: true });
+    }
+
     if (req.action === 'add') {
       if (overCap_('add', 300)) return out_({ ok: false, code: 'too_many' });
       if (COLLECTIONS.indexOf(req.col) < 0) return out_({ ok: false, code: 'bad_request' });

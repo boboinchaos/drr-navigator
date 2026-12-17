@@ -3892,5 +3892,41 @@ $('#copyFb').addEventListener('click',()=>{const t=$('#fbText').value.trim();if(
 /* No passcode (2026-11-12): the backend no longer checks one, so never ask. */
 window.__navAskPass=()=>{};
 </script>
+<script>
+/* Usage tracking (added 2026-12-17). Logs which views, searches and buttons advocates use.
+   Never sends client details: no names, addresses, phone, income or notes. Only the directory
+   search text, county/need picks, which view or button, and the advocate name on Save. */
+(function(){
+  const API=window.NAV_API; if(!API) return;
+  let dev='dev-session'; try{ dev=localStorage.getItem('navDevice')||(()=>{const u='dev-'+Math.random().toString(36).slice(2,12);localStorage.setItem('navDevice',u);return u;})(); }catch(e){}
+  const sess=Math.random().toString(36).slice(2,10), Q=[];
+  const view=()=>(location.hash||'#home').slice(1)||'home';
+  function log(ev,detail){ Q.push({t:new Date().toISOString(),dev,sess,ev,view:view(),d:detail||{}}); if(Q.length>=20) flush(); }
+  function flush(){ if(!Q.length) return; const body=JSON.stringify({action:'log',events:Q.splice(0,Q.length)});
+    try{ fetch(API,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body}); }catch(e){} }
+  setInterval(flush,15000);
+  addEventListener('pagehide',flush); document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') flush(); });
+  const $=s=>document.querySelector(s);
+  log('open',{ref:document.referrer?new URL(document.referrer).hostname:'',w:innerWidth});
+  addEventListener('hashchange',()=>{ const v=view(); const d={};
+    if(v==='plan'){ d.county=(($('#fCounty')||{}).value||'').trim(); d.needs=[...document.querySelectorAll('#needs input:checked')].map(x=>x.value); }
+    log('view',d); });
+  const nd=$('#needs'); if(nd) nd.addEventListener('change',e=>{ if(e.target.matches('input[type=checkbox]')) log('need',{need:e.target.value,on:e.target.checked}); });
+  // Directory search: logged once typing pauses
+  let qt; const q=$('#q');
+  if(q) q.addEventListener('input',()=>{ clearTimeout(qt); qt=setTimeout(()=>{ const v=q.value.trim().slice(0,60); if(!v) return;
+    const g=$('#dirGrid'); log('search',{q:v,results:g?g.children.length:null,county:($('#dirCounty')||{}).value||''}); },1200); });
+  const dc=$('#dirCounty'); if(dc) dc.addEventListener('change',()=>log('dir_county',{county:dc.value}));
+  document.addEventListener('click',e=>{
+    const f=e.target.closest('[data-f]'); if(f&&f.closest('#filters')) return log('dir_filter',{f:f.dataset.f});
+    if(e.target.closest('[data-fix]')) return log('fix_open');
+    const b=e.target.closest('button[id], a[id]'); if(!b) return;
+    const id=b.id, d={};
+    if(id==='btnSave'){ d.advocate=(($('#fAdv')||{}).value||'').trim().slice(0,40); d.county=(($('#fCounty')||{}).value||'').trim(); }
+    if(id==='btnSend'||id==='btnDraft'||id==='btnPdf') d.what=($('#mWhat')||{}).value||'';
+    log('click',{id,...d});
+  },true);
+})();
+</script>
 </body>
 </html>
